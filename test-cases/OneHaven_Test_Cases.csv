@@ -1,0 +1,166 @@
+Test ID,Module,Test Scenario,Priority,Preconditions,Test Steps,Test Data,Expected Result,Actual Result,Status,Notes
+TC-001,Authentication,Verify user signup with valid credentials,P0,Mock server running,"1. Send POST to /api/v1/auth/signup
+2. Include valid email and password
+3. Include first and last name
+4. Submit request","Email: parent@example.com
+Password: Test@1234
+FirstName: John
+LastName: Doe","- Returns 201 Created
+- User ID generated
+- Auth token returned
+- Email confirmation sent",As expected,Pass,Core functionality validated
+TC-002,Authentication,Verify login with correct credentials,P0,User account exists,"1. Send POST to /api/v1/auth/login
+2. Enter registered email
+3. Enter correct password
+4. Submit request","Email: parent@example.com
+Password: Test@1234","- Returns 200 OK
+- Auth token received
+- Token valid for 1 hour
+- User data returned",As expected,Pass,Token expiration needs validation
+TC-003,Authentication,Verify signup rejects duplicate email,P1,Existing user in system,"1. Attempt signup with existing email
+2. Use email from TC-001
+3. Submit request","Email: parent@example.com (already exists)
+Password: NewPass@5678","- Returns 400 or 409 error
+- Error message: 'Email already registered'
+- No duplicate account created",As expected,Pass,Proper error handling confirmed
+TC-004,Authentication,Verify login fails with wrong password,P1,Valid user exists,"1. Send login request
+2. Use valid email
+3. Use incorrect password
+4. Submit","Email: parent@example.com
+Password: WrongPass@999","- Returns 401 Unauthorized
+- Error message displayed
+- No token generated
+- User not authenticated",As expected,Pass,Security check working
+TC-005,Authentication,Verify password validation on signup,P2,None,"1. Try weak passwords
+2. Test: '123' 'password' 'Pass123'
+3. Test valid: 'Pass@123'","Weak passwords: 123, password, Pass123
+Strong: Pass@123","- Weak passwords rejected
+- Clear validation message
+- Strong password accepted
+- Requirements shown",Generic error returned,Partial,Needs better error messages
+TC-006,Authentication,Verify rate limiting after failed login attempts,P1,User account exists,"1. Make 5 failed login attempts
+2. Check if rate limited
+3. Try 6th attempt
+4. Wait and retry","Email: parent@example.com
+Password: Wrong@123 (x5)","- After 5 attempts returns 429
+- Error: 'Too many attempts'
+- Locked for 15 minutes",500 error after 3 attempts,Fail,BUG-001: Server crashes after 3 failed attempts
+TC-007,Device Linking,Verify device linking with valid code,P0,User logged in + verification code generated,"1. Generate verification code
+2. Send POST to /api/v1/devices/link
+3. Include deviceId and member details
+4. Submit with valid code","DeviceId: device_001
+MemberName: Emma Doe
+Relationship: Daughter
+Code: ABC123","- Returns 201 Created
+- Device linked successfully
+- Member ID generated
+- Status: active",As expected,Pass,Primary device linking flow works
+TC-008,Device Linking,Verify viewing list of linked devices,P1,At least one device linked,"1. Login as parent
+2. Send GET to /api/v1/devices
+3. Check response","Auth token from TC-002","- Returns 200 OK
+- Array of devices shown
+- Shows device details (ID name status)
+- At least device from TC-007",As expected,Pass,Data structure correct
+TC-009,Device Linking,Verify linking fails with expired code,P0,Verification code generated 20+ min ago,"1. Generate code and note timestamp
+2. Wait 20 minutes
+3. Attempt to link device with code","Code: XYZ789 (expired >15 min)
+DeviceId: device_002","- Returns 400 or 401 error
+- Error: 'Code expired'
+- Device not linked
+- Suggest generating new code",Device linked with 201,Fail,BUG-002: CRITICAL - Expired codes still work (security issue)
+TC-010,Device Linking,Verify linking fails with invalid code,P1,Mock server running,"1. Attempt device linking
+2. Use non-existent code
+3. Submit request","Code: INVALID999
+DeviceId: device_003","- Returns 404 or 400
+- Error: 'Invalid code'
+- Device not linked",As expected,Pass,Error handling works correctly
+TC-011,Device Linking,Verify unlinking removes device from list,P2,Device already linked,"1. Link device (TC-007)
+2. Send DELETE to /api/v1/devices/{id}
+3. Verify removal with GET","DeviceId: device_001","- Returns 200 OK
+- Device removed
+- GET no longer shows device
+- Member status updated",Not tested,Pending,Endpoint implementation needed
+TC-012,Screen Time Rules,Create rule with valid parameters,P0,User logged in with linked device,"1. Send POST to /api/v1/rules
+2. Set member ID and hour limit
+3. Enable rule
+4. Submit","MemberId: m001
+LimitHours: 2
+Enabled: true","- Returns 201 Created
+- Rule ID generated
+- Rule stored correctly
+- Shows in rule list",As expected,Pass,Core rule creation works
+TC-013,Screen Time Rules,Update existing rule,P1,Rule already exists,"1. Send PUT to /api/v1/rules/{id}
+2. Change limit hours
+3. Submit update","RuleId: r001
+New limitHours: 3","- Returns 200 OK
+- Limit updated to 3
+- Other fields unchanged
+- Updated timestamp",As expected,Pass,Rule modification working
+TC-014,Screen Time Rules,Verify rule rejects negative hours,P2,User logged in,"1. Attempt rule creation
+2. Use negative value for limitHours
+3. Submit","MemberId: m002
+LimitHours: -5","- Returns 400 Bad Request
+- Validation error shown
+- Rule not created
+- Message: 'Hours must be 0-24'",Rule created with -5,Fail,BUG-003: Accepts negative values
+TC-015,Screen Time Rules,Verify rule rejects hours over 24,P2,User logged in,"1. Try creating rule
+2. Use limitHours: 48
+3. Try limitHours: 100","LimitHours: 48 and 100","- Returns 400 for both
+- Error: 'Max 24 hours'
+- Rules not created",Both accepted,Fail,BUG-004: No upper bound validation
+TC-016,Screen Time Rules,Verify disabled rule doesn't enforce,P1,Rule exists,"1. Create rule with enabled: false
+2. Check enforcement via API
+3. Verify no restrictions","MemberId: m003
+LimitHours: 1
+Enabled: false","- Rule created but inactive
+- Screen time not restricted
+- Status: disabled",Not tested,Pending,Enforcement endpoint needed
+TC-017,Reports,Fetch daily screen time report,P0,Device linked with usage data,"1. Login as parent
+2. Send GET to /api/v1/reports/daily
+3. Include date parameter","Date: 2025-11-15","- Returns 200 OK
+- Shows screen time per member
+- Includes app breakdown
+- Status: within_limit or exceeded",As expected,Pass,Report data structure correct
+TC-018,Reports,Verify report shows correct member data,P1,Usage data exists for member,"1. Get daily report
+2. Check specific member data
+3. Verify hours and apps","MemberId: m001
+Date: 2025-11-15","- Shows member name
+- Screen time hours correct
+- App list included
+- Limit comparison shown",As expected,Pass,Data accuracy validated
+TC-019,Reports,Verify report handles missing data gracefully,P2,No usage data for date,"1. Request report for future date
+2. Or new member with no usage","Date: 2025-12-01 (future)","- Returns 200 OK
+- Empty array or null
+- No error thrown
+- Message: 'No data available'",500 error returned,Partial,BUG-005: Crashes on missing data
+TC-020,Reports,Fetch weekly aggregate report,P2,7 days of usage data exists,"1. Send GET to /api/v1/reports/weekly
+2. Include date range","Date range: Last 7 days","- Returns 200 OK
+- 7 days aggregated
+- Totals calculated
+- Trends shown",Not tested,Pending,Weekly endpoint not implemented
+TC-021,Reports,Verify date format validation,P2,User logged in,"1. Send request with wrong date format
+2. Use DD-MM-YYYY instead of ISO","Date: 15-11-2025 (non-ISO)","- Returns 400 Bad Request
+- Validation error
+- Expected format shown",Not tested,Pending,Format validation needed
+TC-022,Security,Verify SQL injection protection,P0,Mock server running,"1. Attempt SQL injection in deviceId
+2. Use: '; DROP TABLE devices; --
+3. Submit request","DeviceId: '; DROP TABLE devices; --","- Returns 400
+- Input sanitized
+- No database damage
+- Security error logged",As expected,Pass,Input sanitization working
+TC-023,Security,Verify token expiration enforcement,P1,Valid token generated,"1. Login and get token
+2. Wait 61 minutes
+3. Try using expired token","Wait 61 minutes after login","- Returns 401 Unauthorized
+- Error: 'Token expired'
+- Must re-login",Not tested,Pending,Time-consuming test
+TC-024,Security,Verify cross-user data isolation,P0,Two parent accounts exist,"1. Login as Parent A
+2. Try accessing Parent B data
+3. Use Parent B member ID","ParentA token
+ParentB memberId","- Returns 403 Forbidden
+- No data leaked
+- Error: 'Unauthorized access'",Not tested,Pending,Authorization checks needed
+TC-025,Edge Cases,Verify concurrent rule updates,P2,Rule exists,"1. Send two PUT requests simultaneously
+2. Both update same rule","Same ruleId: r001
+Different values","- Last update wins OR
+- Returns 409 conflict
+- No data corruption",Not tested,Pending,Concurrency testing needed

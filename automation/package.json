@@ -1,0 +1,37 @@
+{
+  "name": "onehaven-qa-automation",
+  "version": "1.0.0",
+  "description": "OneHaven QA Challenge - Automated Test Suite",
+  "main": "mock-server.js",
+  "scripts": {
+    "mock-server": "node mock-server.js",
+    "test": "playwright test",
+    "test:auth": "playwright test auth.api.spec.ts",
+    "test:devices": "playwright test devices.api.spec.ts",
+    "test:rules": "playwright test rules.api.spec.ts",
+    "test:reports": "playwright test reports.api.spec.ts",
+    "test:headed": "playwright test --headed",
+    "test:debug": "playwright test --debug",
+    "report": "playwright show-report ../results/playwright-report",
+    "test:ci": "playwright test --reporter=json",
+    "install:browsers": "playwright install"
+  },
+  "keywords": [
+    "qa",
+    "testing",
+    "automation",
+    "playwright",
+    "api-testing"
+  ],
+  "author": "Clinton Nkweke",
+  "license": "MIT",
+  "devDependencies": {
+    "@playwright/test": "^1.40.0",
+    "@types/node": "^20.10.0",
+    "typescript": "^5.3.0"
+  },
+  "dependencies": {},
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

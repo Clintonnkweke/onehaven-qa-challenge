@@ -1,0 +1,130 @@
+name: OneHaven QA Tests
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    # Run tests daily at 9 AM UTC
+    - cron: '0 9 * * *'
+
+jobs:
+  test:
+    name: Run Playwright API Tests
+    runs-on: ubuntu-latest
+    
+    strategy:
+      matrix:
+        node-version: [18.x, 20.x]
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v3
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+          cache-dependency-path: automation/package-lock.json
+      
+      - name: Install dependencies
+        working-directory: ./automation
+        run: npm ci
+      
+      - name: Install Playwright browsers
+        working-directory: ./automation
+        run: npx playwright install --with-deps chromium
+      
+      - name: Run API tests
+        working-directory: ./automation
+        run: npm test
+        continue-on-error: false
+      
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: playwright-report-${{ matrix.node-version }}
+          path: results/playwright-report/
+          retention-days: 30
+      
+      - name: Upload test JSON results
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: test-results-${{ matrix.node-version }}
+          path: results/test-results.json
+          retention-days: 30
+      
+      - name: Comment PR with test results
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const fs = require('fs');
+            const results = JSON.parse(fs.readFileSync('results/test-results.json', 'utf8'));
+            const passed = results.stats.passed;
+            const failed = results.stats.failed;
+            const total = passed + failed;
+            const passRate = ((passed / total) * 100).toFixed(1);
+            
+            const comment = `## 🧪 Test Results
+            
+            - ✅ Passed: ${passed}
+            - ❌ Failed: ${failed}
+            - 📊 Pass Rate: ${passRate}%
+            
+            [View full report](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})`;
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+      
+      - name: Fail workflow if tests failed
+        if: failure()
+        run: exit 1
+  
+  lint:
+    name: Lint TypeScript
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '20.x'
+      
+      - name: Install dependencies
+        working-directory: ./automation
+        run: npm ci
+      
+      - name: Run TypeScript compiler check
+        working-directory: ./automation
+        run: npx tsc --noEmit
+  
+  security-scan:
+    name: Security Vulnerability Scan
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Run npm audit
+        working-directory: ./automation
+        run: npm audit --audit-level=moderate
+        continue-on-error: true
+      
+      - name: Upload security report
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: security-audit
+          path: automation/npm-audit.json
+          retention-days: 30
